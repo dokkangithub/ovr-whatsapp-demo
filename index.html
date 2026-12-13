@@ -134,6 +134,16 @@ h1 span{color:#25d366}
 .sheet input{accent-color:var(--wa2);width:20px;height:20px}
 .sheet .go{margin:8px 16px 14px;padding:12px;border:0;border-radius:24px;background:var(--wa2);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .sheet .go:disabled{background:#c5ccd1}
+.flow .pn{max-height:90%}
+.flow .fm{padding:6px 16px 4px;display:flex;flex-direction:column;gap:12px}
+.flow .fm p{margin:4px 0 0;color:var(--soft);font-size:13px;line-height:1.6}
+.flow .fm label{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:0;border:0;cursor:default;font-size:12.5px;color:var(--soft)}
+.flow .fm input,.flow .fm select{width:100%;height:auto;accent-color:auto;font:inherit;font-size:15px;color:var(--ink);padding:10px 12px;border:1px solid #d1d7db;border-radius:8px;background:#fff;box-sizing:border-box}
+.flow .fm input:focus,.flow .fm select:focus{outline:2px solid var(--wa2);border-color:transparent}
+.flow .sum{background:#f0f2f5;border-radius:8px;padding:10px 12px;font-size:13.5px}
+.flow .sum div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.flow .sum .tot{font-weight:700;border-top:1px solid #d1d7db;margin-top:4px;padding-top:6px}
+.flow .note{font-size:11.5px;color:var(--soft);text-align:center;margin:0 16px}
 .hint{position:absolute;left:12px;right:12px;bottom:76px;background:#111b21;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;z-index:4;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .hint[hidden]{display:none}
 .hint button{background:#25d366;color:#0b141a;border:0;border-radius:6px;padding:4px 10px;font:inherit;font-weight:700;cursor:pointer}
@@ -180,6 +190,7 @@ h1 span{color:#25d366}
 </div>
 <button id="send" type="submit" aria-label="إرسال"><svg viewBox="0 0 24 24" fill="#fff"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" transform="scale(-1,1) translate(-24,0)"/></svg></button>
 </form>
+<div class="sheet flow" id="flow" hidden><div class="pn"><div class="hd"><button type="button" id="flx" aria-label="إغلاق">×</button><span>إتمام الطلب · OVR</span></div><div class="bd"><div class="fm"><div class="sum" id="flSum"></div><label>الاسم الكامل<input id="flName" autocomplete="off" placeholder="مثال: محمد العتيبي"></label><label>رقم الجوال<input id="flPhone" dir="ltr" style="text-align:right" value="+966 5X XXX XXXX" disabled></label><label>المدينة<select id="flCity"><option>الرياض</option><option>جدة</option><option>الدمام</option><option>مكة</option><option>المدينة المنورة</option><option>الخبر</option></select></label><label>العنوان (الحي، الشارع، رقم المبنى)<input id="flAddr" autocomplete="off" placeholder="مثال: حي النرجس، شارع أبي بكر الصديق، فيلا 12"></label></div></div><button class="go" id="flGo" type="button" disabled>تأكيد وإرسال رابط الدفع</button><p class="note">يُدار بواسطة OVR · بياناتك تُستخدم لإتمام الطلب فقط</p></div></div>
 <div class="sheet" id="sheet" hidden><div class="pn"><div class="hd"><button type="button" id="shx" aria-label="إغلاق">×</button><span id="shT"></span></div><div class="bd" id="shB"></div><button class="go" id="shGo" type="button" disabled>إرسال</button></div></div>
 </div></div>
 </div>
@@ -370,9 +381,11 @@ function act(a){
     case 'model':return askCar({mi:a.mi,di:a.di});
     case 'span':{const c={...a.c,year:+a.span.split('–')[0]};const rows=rowsFor(c);if(rows.length>1){const sp=a.span.split('–').map(Number);c.year=sp[1];}return askCar(c)}
     case 'row':{const c=a.c;S.pend=null;return recommend(c,VEH[c.mi][2][c.di][1][a.ri])}
-    case 'add':{const p=BY.get(a.id);S.cart.set(a.id,(S.cart.get(a.id)||0)+1);return [T(`أضفت *${p.en}* للسلة ✅`+cartShipNote(),{btns:[BTN('عرض السلة',{do:'cart'}),BTN('إتمام الطلب',{do:'checkout'})]})]}
+    case 'add':{const p=BY.get(a.id);S.cart.set(a.id,(S.cart.get(a.id)||0)+1);S.await=null;return [T(`أضفت *${p.en}* للسلة ✅`+cartShipNote()+'\n\nعبّي بياناتك هنا وأنا أسجّل الطلب وأرسل لك رابط الدفع مباشرة 👇',{flow:'إتمام الطلب',btns:[BTN('أضيف منتج ثاني',{do:'menu'}),BTN('أرسل لي رابط الدفع',{do:'paylink'})]})]}
     case 'cart':return cartMsg();
-    case 'checkout':{if(!S.cart.size)return cartMsg();S.co={};S.await='co_name';return [T('أبشر! أكمل لك الطلب من هنا وما تحتاج تفتح المتجر ✍️\nأحتاج منك بس كم معلومة للتوصيل، وأنا أعبّي الطلب بنفسي.\n\nوش *اسمك الكامل*؟')]}
+    case 'paylink':{if(!S.cart.size)return cartMsg();S.await=null;const tot=cartTotal();return [T('تفضل، سلتك جاهزة في رابط إتمام الطلب 👇 تعبّي العنوان وتدفع من صفحة المتجر مباشرة.'),{t:'link',title:'إتمام الطلب · '+[...S.cart.values()].reduce((a,c)=>a+c,0)+' منتج · '+sar(tot),sub:'متجر OVR · ovr-ksa.com',href:'https://ovr-ksa.com/ar'},T('أول ما يتم الطلب يوصلك تأكيده هنا 📦')]}
+    case 'checkout':{if(!S.cart.size)return cartMsg();S.await=null;return [T('أبشر! عبّي بياناتك هنا وأنا أسجّل الطلب وأرسل لك رابط الدفع 👇',{flow:'إتمام الطلب',btns:[BTN('أكمل بالمحادثة',{do:'co_chat'})]})]}
+    case 'co_chat':{if(!S.cart.size)return cartMsg();S.co={};S.await='co_name';return [T('أبشر! أكمل لك الطلب من هنا وما تحتاج تفتح المتجر ✍️\nأحتاج منك بس كم معلومة للتوصيل، وأنا أعبّي الطلب بنفسي.\n\nوش *اسمك الكامل*؟')]}
     case 'co_confirm':{if(!S.cart.size)return cartMsg();S.await=null;S.co.no=String(250000+Math.floor(Math.random()*9000));const tot=cartTotal();
       return [{t:'fill',after:2600},T('سجلت طلبك في المتجر بكل بياناتك ✅ باقي بس الدفع 👇'),{t:'link',title:'ادفع الآن · طلب رقم '+S.co.no,sub:'الإجمالي '+sar(tot)+' · صفحة دفع آمنة من متجر OVR',href:'https://ovr-ksa.com/ar'},T('تفتح الرابط، تختار طريقة الدفع وتدفع بس 💳 الاسم والعنوان والمنتجات كلها معبّاة.\nأول ما يتم الدفع يوصلك هنا تأكيد الطلب ورقم التتبع 📦',{btns:[BTN('وين طلبي؟',{do:'track'}),BTN('القائمة',{do:'menu'})]})]}
     case 'track':S.await='order';return [T('أبشر 📦 عطني *رقم الطلب* وأشيّك لك عليه.')];
@@ -397,6 +410,7 @@ function render(m){
   if(m.t==='text'||m.t==='agent'){const r=rowEl('b');const b=document.createElement('div');b.className='bub';
     b.innerHTML=(m.t==='agent'?'<span class="agent">'+esc(m.name)+'</span>':'')+fmt(m.text)+meta('b');
     if(m.list){const l=document.createElement('div');l.className='listbtn';l.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg> '+esc(m.list.button);l.onclick=()=>openSheet(m.list);b.appendChild(l);m._listEl=l}
+    if(m.flow){const l=document.createElement('div');l.className='listbtn';l.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zm-2 12H7v-2h10zm0-4H7V9h10z"/></svg> '+esc(m.flow);l.onclick=()=>openFlow();b.appendChild(l)}
     r.appendChild(b);
     if(m.btns&&m.btns.length){const w=document.createElement('div');w.className='btns';m.btns.forEach(x=>{const k=document.createElement('button');k.type='button';k.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z" transform="scale(-1,1) translate(-24,0)"/></svg>'+esc(x.label);k.onclick=()=>tap(x.label,x.act);w.appendChild(k)});r.appendChild(w)}}
   else if(m.t==='car'){const r=rowEl('b','rowcar');const c=document.createElement('div');c.className='car';m.ids.forEach(id=>{const p=BY.get(id);if(p)c.appendChild(prodCard(p))});r.appendChild(c)}
@@ -431,6 +445,15 @@ function tap(label,a){disableOld();customer(label);return respond(act(a))}
 msgs.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const p=BY.get(b.dataset.add);b.disabled=true;b.textContent='تمت الإضافة ✓';tap('أضف '+p.en+' للسلة',{do:'add',id:p.id})});
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();stopDemo();const v=box.value;box.value='';send(v)});
 
+/* ---------- checkout flow (WhatsApp Flows) ---------- */
+const flow=document.getElementById('flow'),flN=document.getElementById('flName'),flA=document.getElementById('flAddr'),flC=document.getElementById('flCity'),flGo=document.getElementById('flGo');
+function flowSum(){const tot=cartTotal();let h='';S.cart.forEach((q,id)=>{const p=BY.get(id);h+='<div><span>'+q+' × '+esc(p.en)+'</span><b>'+sar(p.p*q)+'</b></div>'});h+='<div><span>الشحن</span><span>'+(tot>=300?'مجاني ✅':'يُحسب عند الدفع')+'</span></div><div class="tot"><span>الإجمالي</span><span>'+sar(tot)+'</span></div>';document.getElementById('flSum').innerHTML=h}
+function flowCheck(){flGo.disabled=!(flN.value.trim().length>1&&flA.value.trim().length>3)}
+function openFlow(){if(!S.cart.size){respond(cartMsg());return}flowSum();flN.value=S.co.name||'';flA.value=S.co.addr||'';if(S.co.city)flC.value=S.co.city;flowCheck();flow.hidden=false}
+function closeFlow(){flow.hidden=true}
+flN.oninput=flowCheck;flA.oninput=flowCheck;document.getElementById('flx').onclick=closeFlow;flow.addEventListener('click',e=>{if(e.target===flow)closeFlow()});
+flGo.onclick=()=>{S.co={name:flN.value.trim(),city:flC.value,addr:flA.value.trim()};closeFlow();disableOld();customer('📋 *بيانات الطلب*\n'+S.co.name+'\n'+S.co.city+' · '+S.co.addr);respond(act({do:'co_confirm'}))};
+
 /* ---------- list sheet ---------- */
 const sheet=document.getElementById('sheet');let sheetSel=null,sheetList=null;
 function openSheet(list){sheetList=list;sheetSel=null;document.getElementById('shT').textContent=list.title;
@@ -442,18 +465,19 @@ document.getElementById('shGo').onclick=()=>{if(!sheetSel)return;closeSheet();ta
 
 /* ---------- scenarios ---------- */
 const SC=[
- {title:'زيت لسيارة العميل',sub:'كامري 2018 ← سلة ← المساعد يعبّي الطلب ← رابط الدفع',steps:[{say:'السلام عليكم'},{wait:900},{say:'عندي كامري 2018 وش الزيت المناسب لها؟'},{tap:'2.5 لتر بنزين'},{wait:1600},{add:'605753266'},{wait:900},{say:'كم باقي على الشحن المجاني؟'},{wait:800},{add:'2118279512'},{tap:'إتمام الطلب'},{say:'محمد العتيبي'},{tap:'الرياض'},{say:'حي النرجس، شارع أبي بكر الصديق، فيلا 12'},{wait:1200},{tap:'تأكيد الطلب'}]},
+ {title:'زيت لسيارة العميل',sub:'كامري 2018 ← يضيف المنتج ← فورم الطلب ← رابط الدفع',steps:[{say:'السلام عليكم'},{wait:900},{say:'عندي كامري 2018 وش الزيت المناسب لها؟'},{tap:'2.5 لتر بنزين'},{wait:1600},{add:'2118279512'},{wait:900},{form:{name:'محمد العتيبي',city:'الرياض',addr:'حي النرجس، شارع أبي بكر الصديق، فيلا 12'}}]},
+ {title:'رابط إتمام الطلب مباشرة',sub:'يضيف المنتج ← يرسل رابط السلة',steps:[{say:'أبغى منظف حقن البنزين'},{wait:1400},{add:'502492172'},{wait:900},{tap:'أرسل لي رابط الدفع'}]},
  {title:'منتج نافد وبديل متوفر',sub:'يقترح البديل بدل ما يخسر البيعة',steps:[{say:'عندكم Molygen 0W-20 لتر؟'},{wait:1500},{say:'طيب وبكم منظف الحقن؟'},{wait:1400},{add:'502492172'}]},
  {title:'وين طلبي؟',sub:'تتبع الطلب برسالة وحدة',steps:[{say:'هلا، وين طلبي؟'},{say:'24817'},{wait:900},{say:'مشكور'}]},
  {title:'سؤال فني وتحويل لموظف',sub:'تاهو تحتاج dexos1 ← موظف',steps:[{say:'عندي تاهو 2020 وش الزيت المناسب؟'},{wait:1500},{tap:'حوّلني لموظف'}]},
- {title:'زيوت الدبابات',sub:'يفهم «دباب» واللزوجة',steps:[{say:'أبغى زيت دباب 4 شوط'},{tap:'10W-40'},{wait:1300},{add:'1082950837'},{tap:'عرض السلة'}]},
+ {title:'زيوت الدبابات',sub:'يفهم «دباب» واللزوجة',steps:[{say:'أبغى زيت دباب 4 شوط'},{tap:'10W-40'},{wait:1300},{add:'1082950837'},{wait:600}]},
  {title:'القائمة التفاعلية',sub:'اختيار السيارة من القائمة',steps:[{say:'هلا'},{list:'زيت مناسب لسيارتي'},{list:'هيونداي'},{list:'Elantra'},{tap:'2021–2026'},{wait:1500}]}
 ];
 const scen=document.getElementById('scen');const hint=document.getElementById('hint');let run=0;
 SC.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='sc';b.innerHTML='<i>'+(i+1)+'</i><span>'+esc(s.title)+'<small>'+esc(s.sub)+'</small></span>';b.onclick=()=>play(i,b);scen.appendChild(b)});
 {const b=document.createElement('button');b.type='button';b.className='sc try';b.innerHTML='<i>✎</i><span>جرّب بنفسك<small>محادثة جديدة فاضية</small></span>';b.onclick=()=>{stopDemo();fresh(true);box.focus()};scen.appendChild(b)}
 function fresh(greet){reset();msgs.innerHTML='';lastSide=null;const d=document.createElement('div');d.className='day';d.textContent='اليوم';msgs.appendChild(d);const e=document.createElement('div');e.className='sec';e.textContent='🔒 تتحدث مع الحساب التجاري الرسمي لمتجر OVR. الرسائل مشفرة بين الطرفين.';msgs.appendChild(e);if(greet)render(greetingMenu(true)[0])}
-function stopDemo(){run++;hint.hidden=true;SPEED=1;document.querySelectorAll('.sc').forEach(x=>x.classList.remove('on'))}
+function stopDemo(){run++;closeFlow();hint.hidden=true;SPEED=1;document.querySelectorAll('.sc').forEach(x=>x.classList.remove('on'))}
 async function typeInto(text,id){box.value='';for(const ch of text){if(id!==run)return false;box.value+=ch;await new Promise(r=>setTimeout(r,38))}await new Promise(r=>setTimeout(r,250));box.value='';return id===run}
 async function play(i,btn){stopDemo();const id=run;fresh();if(innerWidth<=900)document.querySelector('.phone').scrollIntoView({behavior:'smooth',block:'start'});btn.classList.add('on');hint.hidden=false;document.getElementById('hintTxt').textContent='يعرض الآن: '+SC[i].title;
   await sleep(700);
@@ -462,6 +486,9 @@ async function play(i,btn){stopDemo();const id=run;fresh();if(innerWidth<=900)do
     if(st.say){if(!await typeInto(st.say,id))return;send(st.say)}
     else if(st.tap){await sleep(700);const b=[...msgs.querySelectorAll('.btns button:not(:disabled)')].find(x=>x.textContent.trim().includes(st.tap));if(b){b.style.background='#e7fce3';await sleep(250);b.click()}}
     else if(st.add){await sleep(500);const b=msgs.querySelector('[data-add="'+st.add+'"]:not(:disabled)');if(b){const pr=b.closest('.prod'),cr=b.closest('.car');if(pr&&cr){const a=pr.getBoundingClientRect(),c=cr.getBoundingClientRect();cr.scrollBy({left:a.left-c.left-(c.width-a.width)/2,behavior:'smooth'})}await sleep(600);b.click()}}
+    else if(st.form){await sleep(900);const l=[...msgs.querySelectorAll('.listbtn')].pop();if(l){l.click();await sleep(700);
+      const typ=async(el,v)=>{el.focus();el.value='';for(const ch of v){if(id!==run)return;el.value+=ch;flowCheck();await new Promise(r=>setTimeout(r,35))}};
+      await typ(flN,st.form.name);await sleep(300);flC.value=st.form.city;await sleep(400);await typ(flA,st.form.addr);flowCheck();await sleep(700);if(id!==run)return;flGo.style.filter='brightness(1.15)';await sleep(300);flGo.style.filter='';flGo.click()}}
     else if(st.list){await sleep(700);const l=[...msgs.querySelectorAll('.listbtn')].pop();if(l){l.click();await sleep(700);const lab=[...document.querySelectorAll('#shB label')].find(x=>x.textContent.includes(st.list));if(lab){lab.querySelector('input').click();await sleep(600);document.getElementById('shGo').click()}else closeSheet()}}
     await sleep(300)}
   await queue;if(id===run){hint.hidden=true;btn.classList.remove('on')}}
