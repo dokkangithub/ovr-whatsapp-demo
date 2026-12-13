@@ -225,7 +225,7 @@ const dispOf=t=>{const m=t.match(/\b([1-6]\.\d)\b/);return m?m[1]:null};
 const fuelOf=t=>/ديزل|diesel|دیزل/.test(t)?'diesel':(/بنزين|petrol|gasoline/.test(t)?'petrol':null);
 
 /* ---------- state ---------- */
-let S;function reset(){S={car:null,pend:null,cart:new Map(),await:null,shown:[]}}reset();
+let S;function reset(){S={car:null,pend:null,cart:new Map(),await:null,shown:[],co:{}}}reset();
 
 /* ---------- message model ---------- */
 const T=(text,extra)=>Object.assign({t:'text',text},extra||{});
@@ -299,8 +299,10 @@ function reply(raw){
   if(!t)return [];
   // awaited inputs
   if(S.await==='order'){const n=(t.match(/\d{3,}/)||[])[0];if(n){S.await=null;return track(n)}if(!has(t,['ما','مدري','نسيت']))return [T('عطني رقم الطلب لو سمحت (موجود في رسالة تأكيد الطلب أو في حسابك بالمتجر) 🙏')]}
+  if(S.await&&S.await.startsWith('co_'))return coStep(raw,t);
   if(S.await==='search'){S.await=null;const r=searchProducts(t);if(r.length)return showProducts(r,'هذا اللي لقيته 👇');}
   if(has(t,['موظف','بشري','انسان','اكلم احد','خدمه العملاء','شكوي','اشتكي','مدير']))return handoff();
+  if(S.cart.size&&has(t,['اكمل الطلب','اتمام الطلب','اكمل طلبي','ابي اطلب','ابغي اطلب','اطلب الحين','خلصني','ابي ادفع','ابغي ادفع']))return act({do:'checkout'});
   if(has(t,['وين طلبي','طلبي','الطلب','تتبع','شحنتي','وصل','متي يوصل','رقم الطلب']))return askTrack(t);
   if(has(t,['سلتي','السله','عرض السله']))return cartMsg();
   if(has(t,['شكرا','مشكور','يعطيك العافيه','تسلم','جزاك']))return [T('العفو، بالخدمة دايمًا 🌹 إذا احتجت شي ثاني أنا موجود.')];
@@ -346,6 +348,15 @@ function bikes(t){const vz=(t.match(/\d{1,2}w-\d{2,3}/)||[])[0];const two=/2 ?ش
 function askTrack(t){const n=(t.match(/\d{3,}/)||[])[0];if(n)return track(n);S.await='order';return [T('أبشر 📦 عطني *رقم الطلب* وأشيّك لك عليه.')]}
 function track(n){return [{t:'track',n},T('إذا عندك أي ملاحظة على الطلب أنا موجود 🌹',{btns:[BTN('أكلم موظف',{do:'handoff'}),BTN('القائمة',{do:'menu'})]})]}
 function handoff(){return [T('أكيد 🙏 بحوّلك الحين لزميلنا في خدمة العملاء، ومعه ملخص المحادثة كامل.'),{t:'sys',text:'تم تحويل المحادثة إلى فريق OVR'},{t:'agent',name:'عبدالله · فريق OVR',text:'هلا والله، معك عبدالله من فريق OVR 👋\nشفت محادثتك مع المساعد، وش أقدر أخدمك فيه؟'}]}
+const firstName=v=>String(v).trim().split(/\s+/)[0];
+function coStep(raw,t){const v=String(raw).trim();
+  if(has(t,['الغاء','الغي','كنسل','خلاص ما ابي']))  {S.await=null;return [T('تم إلغاء إتمام الطلب، وسلتك محفوظة 🛒',{btns:[BTN('عرض السلة',{do:'cart'}),BTN('القائمة',{do:'menu'})]})]}
+  if(has(t,['موظف','بشري','خدمه العملاء'])){S.await=null;return handoff()}
+  if(S.await==='co_name'){S.co.name=v;S.await='co_city';return [T(`تشرفنا يا *${firstName(v)}* 🌹\nفي أي *مدينة* نوصّل لك الطلب؟`,{btns:[BTN('الرياض',{do:'say',text:'الرياض'}),BTN('جدة',{do:'say',text:'جدة'}),BTN('الدمام',{do:'say',text:'الدمام'})]})]}
+  if(S.await==='co_city'){S.co.city=v;S.await='co_addr';return [T('تمام 👍 عطني *العنوان*: الحي، الشارع، ورقم المبنى أو البيت.\nوتقدر ترسل *موقعك* 📍 من واتساب بدالها.')]}
+  if(S.await==='co_addr'){S.co.addr=v;S.await='co_ok';return [T('خلني أراجع معك الطلب قبل ما أسجله 👇'),{t:'order'},T('كل البيانات صحيحة؟',{btns:[BTN('تأكيد الطلب',{do:'co_confirm'}),BTN('تعديل البيانات',{do:'checkout'})]})]}
+  if(S.await==='co_ok'){if(has(t,['نعم','ايوه','اي ','صح','تمام','اكيد','اوكي','ok','موافق','اكد']))return act({do:'co_confirm'});return [T('اضغط *تأكيد الطلب* أو *تعديل البيانات* 👇',{btns:[BTN('تأكيد الطلب',{do:'co_confirm'}),BTN('تعديل البيانات',{do:'checkout'})]})]}
+  S.await=null;return []}
 const cartTotal=()=>[...S.cart].reduce((s,[id,q])=>s+BY.get(id).p*q,0);
 function cartShipNote(){const tot=cartTotal();if(!tot)return '';return tot>=300?'\nسلتك الحين '+sar(tot)+' يعني الشحن عليك *مجاني* ✅':'\nسلتك الحين '+sar(tot)+'، باقي لك *'+sar(300-tot)+'* على الشحن المجاني.'}
 function cartMsg(){if(!S.cart.size)return [T('سلتك فاضية حاليًا 🛒\nاختر منتج واضغط *أضف للسلة*.',{btns:[BTN('زيت مناسب لسيارتي',{do:'makes'}),BTN('أدوّر على منتج',{do:'search'})]})];
@@ -361,7 +372,9 @@ function act(a){
     case 'row':{const c=a.c;S.pend=null;return recommend(c,VEH[c.mi][2][c.di][1][a.ri])}
     case 'add':{const p=BY.get(a.id);S.cart.set(a.id,(S.cart.get(a.id)||0)+1);return [T(`أضفت *${p.en}* للسلة ✅`+cartShipNote(),{btns:[BTN('عرض السلة',{do:'cart'}),BTN('إتمام الطلب',{do:'checkout'})]})]}
     case 'cart':return cartMsg();
-    case 'checkout':{if(!S.cart.size)return cartMsg();return [T('تمام! جهزت لك رابط إتمام الطلب 👇 تدفع وتختار العنوان من صفحة المتجر مباشرة.'),{t:'link',title:'إتمام الطلب · متجر OVR',sub:'ovr-ksa.com',href:'https://ovr-ksa.com/ar'},T('بعد ما تطلب أرسل لك رقم الطلب وتقدر تتابعه من هنا 📦')]}
+    case 'checkout':{if(!S.cart.size)return cartMsg();S.co={};S.await='co_name';return [T('أبشر! أكمل لك الطلب من هنا وما تحتاج تفتح المتجر ✍️\nأحتاج منك بس كم معلومة للتوصيل، وأنا أعبّي الطلب بنفسي.\n\nوش *اسمك الكامل*؟')]}
+    case 'co_confirm':{if(!S.cart.size)return cartMsg();S.await=null;S.co.no=String(250000+Math.floor(Math.random()*9000));const tot=cartTotal();
+      return [{t:'fill',after:2600},T('سجلت طلبك في المتجر بكل بياناتك ✅ باقي بس الدفع 👇'),{t:'link',title:'ادفع الآن · طلب رقم '+S.co.no,sub:'الإجمالي '+sar(tot)+' · صفحة دفع آمنة من متجر OVR',href:'https://ovr-ksa.com/ar'},T('تفتح الرابط، تختار طريقة الدفع وتدفع بس 💳 الاسم والعنوان والمنتجات كلها معبّاة.\nأول ما يتم الدفع يوصلك هنا تأكيد الطلب ورقم التتبع 📦',{btns:[BTN('وين طلبي؟',{do:'track'}),BTN('القائمة',{do:'menu'})]})]}
     case 'track':S.await='order';return [T('أبشر 📦 عطني *رقم الطلب* وأشيّك لك عليه.')];
     case 'search':S.await='search';return [T('اكتب اسم المنتج أو وش تحتاج، مثل: *منظف حقن* · *زيت قير* · *ماء رديتر* · *معطر*')];
     case 'handoff':return handoff();
@@ -391,6 +404,15 @@ function render(m){
     S.cart.forEach((q,id)=>{const p=BY.get(id);h+='<div class="ln"><span>'+q+' × '+esc(p.en)+'</span><b>'+sar(p.p*q)+'</b></div>'});
     const tot=cartTotal();h+='<div class="ln tot"><span>الإجمالي</span><b>'+sar(tot)+'</b></div><div class="bar"><i style="width:'+Math.min(100,tot/3)+'%"></i></div><div class="small">'+(tot>=300?'✅ الشحن مجاني على طلبك':'باقي '+sar(300-tot)+' على الشحن المجاني')+'</div>';
     b.innerHTML=h+meta('b');r.appendChild(b)}
+  else if(m.t==='order'){const r=rowEl('b');const b=document.createElement('div');b.className='bub cart';const tot=cartTotal();let h='<div class="hd">🧾 ملخص الطلب</div>';
+    S.cart.forEach((q,id)=>{const p=BY.get(id);h+='<div class="ln"><span>'+q+' × '+esc(p.en)+'</span><b>'+sar(p.p*q)+'</b></div>'});
+    h+='<div class="ln"><span>الشحن</span><b>'+(tot>=300?'مجاني ✅':'يُحسب في صفحة الدفع')+'</b></div><div class="ln tot"><span>الإجمالي</span><b>'+sar(tot)+'</b></div>';
+    h+='<div class="ln"><span>👤 الاسم</span><b>'+esc(S.co.name||'')+'</b></div><div class="ln"><span>📍 التوصيل</span><b>'+esc((S.co.city||'')+' · '+(S.co.addr||''))+'</b></div><div class="ln"><span>📱 الجوال</span><b>نفس رقم الواتساب</b></div>';
+    b.innerHTML=h+meta('b');r.appendChild(b)}
+  else if(m.t==='fill'){const r=rowEl('b');const b=document.createElement('div');b.className='bub track';const n=[...S.cart.values()].reduce((a,c)=>a+c,0);
+    const steps=['إضافة المنتجات للطلب ('+n+')','بيانات العميل: '+(S.co.name||''),'عنوان التوصيل: '+(S.co.city||''),'رقم الجوال: نفس رقم الواتساب','اختيار طريقة الشحن','إنشاء الطلب رقم '+S.co.no+' ورابط الدفع'];
+    b.innerHTML='🤖 <b>أعبّي طلبك في متجر OVR…</b><ol>'+steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><span class="small">مثال للعرض: في النسخة الفعلية المساعد يسجّل الطلب في سلة ويرسل رابط دفع حقيقي.</span>'+meta('b');r.appendChild(b);
+    const lis=[...b.querySelectorAll('li')];lis.forEach((li,i)=>setTimeout(()=>{li.classList.add('ok');lis.forEach(x=>x.classList.remove('now'));li.classList.add('now');scroll()},(i+1)*380*SPEED));setTimeout(()=>lis.forEach(x=>x.classList.remove('now')),(lis.length+1)*380*SPEED)}
   else if(m.t==='link'){const r=rowEl('b');const b=document.createElement('div');b.className='bub';b.innerHTML='<a class="link" href="'+esc(m.href)+'" target="_blank" rel="noopener"><b>'+esc(m.title)+'</b><span>'+esc(m.sub)+'</span></a><span class="en" style="color:#027eb5">'+esc(m.href)+'</span>'+meta('b');r.appendChild(b)}
   else if(m.t==='track'){const r=rowEl('b');const b=document.createElement('div');b.className='bub track';b.innerHTML='📦 طلبك رقم <b class="en">'+esc(m.n)+'</b>\n<ol><li class="ok">تم استلام الطلب</li><li class="ok">تم تجهيز الطلب</li><li class="ok now">تم الشحن · مع شركة الشحن</li><li>تم التوصيل</li></ol><a class="link" href="https://ovr-ksa.com/ar" target="_blank" rel="noopener"><b>تتبع الشحنة</b><span>ovr-ksa.com</span></a><span class="small">مثال للعرض: في النسخة الفعلية الحالة تجي من سلة مباشرة.</span>'+meta('b');r.appendChild(b)}
   else if(m.t==='sys'){lastSide=null;const d=document.createElement('div');d.className='sys';d.textContent=m.text;msgs.appendChild(d)}
@@ -401,7 +423,7 @@ function disableOld(){msgs.querySelectorAll('.btns button').forEach(b=>b.disable
 function respond(list){
   busy=true;statusEl.textContent='يكتب...';
   queue=queue.then(async()=>{for(const m of list){const r=rowEl('b');const b=document.createElement('div');b.className='bub';b.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';r.appendChild(b);scroll();
-      const len=(m.text||'').length;await sleep(m.t==='car'?650:Math.min(1500,450+len*9));r.remove();lastSide=msgs.lastElementChild&&msgs.lastElementChild.classList.contains('row')?(msgs.lastElementChild.classList.contains('b')?'b':'c'):null;render(m);await sleep(180)}
+      const len=(m.text||'').length;await sleep(m.t==='car'?650:Math.min(1500,450+len*9));r.remove();lastSide=msgs.lastElementChild&&msgs.lastElementChild.classList.contains('row')?(msgs.lastElementChild.classList.contains('b')?'b':'c'):null;render(m);await sleep(m.after||180)}
     statusEl.textContent='حساب تجاري';busy=false});return queue}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms*SPEED));let SPEED=1;
 function send(text){text=String(text||'').trim();if(!text)return queue;disableOld();customer(text);return respond(reply(text))}
@@ -420,7 +442,7 @@ document.getElementById('shGo').onclick=()=>{if(!sheetSel)return;closeSheet();ta
 
 /* ---------- scenarios ---------- */
 const SC=[
- {title:'زيت لسيارة العميل',sub:'كامري 2018 ← اقتراح ← سلة ← دفع',steps:[{say:'السلام عليكم'},{wait:900},{say:'عندي كامري 2018 وش الزيت المناسب لها؟'},{tap:'2.5 لتر بنزين'},{wait:1600},{add:'605753266'},{wait:900},{say:'كم باقي على الشحن المجاني؟'},{wait:800},{add:'2118279512'},{tap:'إتمام الطلب'}]},
+ {title:'زيت لسيارة العميل',sub:'كامري 2018 ← سلة ← المساعد يعبّي الطلب ← رابط الدفع',steps:[{say:'السلام عليكم'},{wait:900},{say:'عندي كامري 2018 وش الزيت المناسب لها؟'},{tap:'2.5 لتر بنزين'},{wait:1600},{add:'605753266'},{wait:900},{say:'كم باقي على الشحن المجاني؟'},{wait:800},{add:'2118279512'},{tap:'إتمام الطلب'},{say:'محمد العتيبي'},{tap:'الرياض'},{say:'حي النرجس، شارع أبي بكر الصديق، فيلا 12'},{wait:1200},{tap:'تأكيد الطلب'}]},
  {title:'منتج نافد وبديل متوفر',sub:'يقترح البديل بدل ما يخسر البيعة',steps:[{say:'عندكم Molygen 0W-20 لتر؟'},{wait:1500},{say:'طيب وبكم منظف الحقن؟'},{wait:1400},{add:'502492172'}]},
  {title:'وين طلبي؟',sub:'تتبع الطلب برسالة وحدة',steps:[{say:'هلا، وين طلبي؟'},{say:'24817'},{wait:900},{say:'مشكور'}]},
  {title:'سؤال فني وتحويل لموظف',sub:'تاهو تحتاج dexos1 ← موظف',steps:[{say:'عندي تاهو 2020 وش الزيت المناسب؟'},{wait:1500},{tap:'حوّلني لموظف'}]},
